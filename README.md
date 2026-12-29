@@ -73,6 +73,8 @@ MAX_ALERTS=3                                     # most alerts per touch request
 SILENT_SECONDS=5                                 # seconds of blinking before the first alert, 0 = at once
 TYPES="OpenPGP"                                  # touch types to alert on: OpenPGP, FIDO2
 OP_CLI=false                                     # true = also alert when op waits for Touch ID
+OP_SILENT_SECONDS=2                              # seconds the op prompt waits before the first alert
+OP_REPEAT_SECONDS=3                              # quiet seconds before the op alert repeats
 ```
 
 Changes apply on the next touch request. **No restart is needed**, except for `OP_CLI`. To hear your change right away:
@@ -137,7 +139,7 @@ Then restart the service, because this setting is read only at startup:
 launchctl kickstart -k gui/$(id -u)/io.github.armin-x86.yubikey-touch-notification
 ```
 
-It uses the same `SOUND`, `VOICE`, `TEXT`, `SILENT_SECONDS`, `COOLDOWN` and `MAX_ALERTS` as YubiKey alerts. The alert stops when you approve or cancel the prompt.
+The first alert comes once the prompt has been open for `OP_SILENT_SECONDS`, 2 by default. If you still do not touch, it repeats after `OP_REPEAT_SECONDS` of quiet, 3 by default. `SOUND`, `VOICE`, `TEXT` and `MAX_ALERTS` are shared with YubiKey alerts. The alert goes quiet at once when you approve or cancel the prompt.
 
 The notifier watches the macOS log for `op` connecting to the 1Password app and for the app opening an authentication prompt within 5 seconds. Unlocking the app yourself does not alert. Neither do `op` calls that are already authorized. It reads only log messages, never your secrets.
 
