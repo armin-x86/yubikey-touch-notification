@@ -29,6 +29,7 @@ load_config() {
   TYPES="OpenPGP"
   OP_CLI=false
   OP_SILENT_SECONDS=2
+  OP_REPEAT_SECONDS=3
   # shellcheck source=/dev/null
   [[ -r "$CONFIG" ]] && source "$CONFIG"
 }
@@ -79,9 +80,20 @@ alert_until_killed() {
   local count
   sleep "$OP_SILENT_SECONDS"
   for (( count = 0; count < MAX_ALERTS; count++ )); do
-    alert_in_background
-    sleep "$COOLDOWN"
+    alert >/dev/null 2>&1
+    sleep "$OP_REPEAT_SECONDS"
   done
+}
+
+# Also stops the sound or speech that is playing, so it goes quiet on touch.
+stop_waiter() {
+  local children
+  [[ -n "$waiter" ]] || return
+  children="$(/usr/bin/pgrep -P "$waiter")"
+  # shellcheck disable=SC2086
+  kill "$waiter" $children 2>/dev/null
+  wait "$waiter" 2>/dev/null
+  waiter=""
 }
 
 # 1Password logs one line when a prompt opens and one with the same cid when it
@@ -98,15 +110,14 @@ watch_op_prompts() {
     elif [[ "$line" =~ $opened ]]; then
       cid="${BASH_REMATCH[1]}"
       (( SECONDS - last_connect <= OP_PROMPT_WINDOW )) || continue
-      [[ -n "$waiter" ]] && kill "$waiter" 2>/dev/null
+      stop_waiter
       load_config
       log "op waits for Touch ID"
       alert_until_killed &
       waiter=$!
       prompt_cid="$cid"
     elif [[ "$line" =~ $closed && "${BASH_REMATCH[1]}" == "$prompt_cid" ]]; then
-      kill "$waiter" 2>/dev/null
-      waiter=""
+      stop_waiter
       prompt_cid=""
     fi
   done < <(op_log_stream)
