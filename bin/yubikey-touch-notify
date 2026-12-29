@@ -1,6 +1,7 @@
 #!/bin/bash
 # Plays an alert whenever the YubiKey is waiting for a touch.
 # Detection comes from yknotify, which watches the macOS unified log.
+# With OP_CLI=true it also alerts when the 1Password CLI waits for Touch ID.
 
 CONFIG="${YUBIKEY_TOUCH_CONFIG:-$HOME/.config/yubikey-touch-notification/config}"
 YKNOTIFY="${YKNOTIFY:-$HOME/.local/bin/yknotify}"
@@ -14,6 +15,9 @@ EVENT_GAP=3
 STUCK_AFTER=60
 # afplay and say can hang when coreaudiod is busy. Without a limit they pile up.
 ALERT_TIMEOUT=10
+# 1Password shows its prompt about half a second after `op` connects to it. A
+# prompt with no `op` connection this recent came from the app or the browser.
+OP_PROMPT_WINDOW=5
 
 load_config() {
   SOUND="/System/Library/Sounds/Submarine.aiff"
@@ -23,6 +27,7 @@ load_config() {
   MAX_ALERTS=3
   SILENT_SECONDS=5
   TYPES="OpenPGP"
+  OP_CLI=false
   # shellcheck source=/dev/null
   [[ -r "$CONFIG" ]] && source "$CONFIG"
 }
@@ -60,6 +65,52 @@ log() {
   echo "$(date '+%F %T') $*"
 }
 
+op_log_stream() {
+  /usr/bin/log stream --style ndjson --predicate '
+    (process == "op" AND subsystem == "com.apple.xpc"
+      AND eventMessage CONTAINS "] activating connection"
+      AND eventMessage CONTAINS "com.1password.")
+    OR (process == "1Password" AND subsystem == "com.apple.LocalAuthentication"
+      AND eventMessage BEGINSWITH "evaluatePolicy")'
+}
+
+alert_until_killed() {
+  local count
+  sleep "$SILENT_SECONDS"
+  for (( count = 0; count < MAX_ALERTS; count++ )); do
+    alert_in_background
+    sleep "$COOLDOWN"
+  done
+}
+
+# 1Password logs one line when a prompt opens and one with the same cid when it
+# is approved, cancelled or timed out. `op` calls that are already authorized
+# open no prompt.
+watch_op_prompts() {
+  local line cid last_connect=-1000 prompt_cid="" waiter=""
+  local opened='"eventMessage":"evaluatePolicy:[0-9]+ .* cid:([0-9]+)"'
+  local closed='"eventMessage":"evaluatePolicy on .* cid:([0-9]+) returned'
+
+  while read -r line; do
+    if [[ "$line" == *"] activating connection"* ]]; then
+      last_connect=$SECONDS
+    elif [[ "$line" =~ $opened ]]; then
+      cid="${BASH_REMATCH[1]}"
+      (( SECONDS - last_connect <= OP_PROMPT_WINDOW )) || continue
+      [[ -n "$waiter" ]] && kill "$waiter" 2>/dev/null
+      load_config
+      log "op waits for Touch ID"
+      alert_until_killed &
+      waiter=$!
+      prompt_cid="$cid"
+    elif [[ "$line" =~ $closed && "${BASH_REMATCH[1]}" == "$prompt_cid" ]]; then
+      kill "$waiter" 2>/dev/null
+      waiter=""
+      prompt_cid=""
+    fi
+  done < <(op_log_stream)
+}
+
 case "${1:-}" in
   --test)
     load_config
@@ -83,6 +134,16 @@ fi
 # yknotify leaves its `log stream` child behind when it dies, so take down the
 # whole process group on the way out.
 trap 'trap "" TERM; kill -TERM 0 2>/dev/null' EXIT
+
+load_config
+if [[ "$OP_CLI" == true ]]; then
+  log "watching 1Password CLI prompts"
+  {
+    watch_op_prompts
+    log "1Password log stream exited, restarting"
+    kill -TERM $$
+  } &
+fi
 
 last_event=-1000
 request_start=0
