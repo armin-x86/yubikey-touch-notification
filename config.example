@@ -1,5 +1,5 @@
 # yubikey-touch-notification config
-# Edits apply on the next touch request. No restart needed.
+# Edits apply on the next touch request. No restart needed, except for OP_CLI.
 # Test your changes with: ~/.local/bin/yubikey-touch-notify --test
 
 # Sound played first. Any .aiff, .wav or .mp3 file. Set to "" for no sound.
@@ -27,3 +27,8 @@ SILENT_SECONDS=5
 # FIDO2 is off by default. Its detection matches any USB HID device, so
 # plugging in a monitor, dock or keyboard can sound a false alert.
 TYPES="OpenPGP"
+
+# Set to true to also alert when the 1Password CLI (op) waits for Touch ID.
+# It uses the same sound, voice, text and timing as the settings above.
+# Restart the service after changing this one. See the README.
+OP_CLI=false

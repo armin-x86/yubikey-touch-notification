@@ -7,6 +7,8 @@ It works for YubiKey touch requests that macOS logs:
 - **OpenPGP** (for example SSH through `gpg-agent`, `git` commit signing, `gpg --decrypt`). On by default.
 - **FIDO2 / WebAuthn** (for example `ssh` with `ed25519-sk` keys, browser security-key prompts). Off by default. See [FIDO2 alerts](#fido2-alerts).
 
+It can also alert when the **1Password CLI** (`op`) waits for Touch ID. Off by default. See [1Password CLI alerts](#1password-cli-alerts).
+
 By default you hear the macOS "Submarine" sound followed by a whispered "touch" once the key has blinked for 5 seconds without a touch.
 
 ## Install
@@ -70,9 +72,10 @@ COOLDOWN=5                                       # seconds between repeated aler
 MAX_ALERTS=3                                     # most alerts per touch request
 SILENT_SECONDS=5                                 # seconds of blinking before the first alert, 0 = at once
 TYPES="OpenPGP"                                  # touch types to alert on: OpenPGP, FIDO2
+OP_CLI=false                                     # true = also alert when op waits for Touch ID
 ```
 
-Changes apply on the next touch request. **No restart is needed.** To hear your change right away:
+Changes apply on the next touch request. **No restart is needed**, except for `OP_CLI`. To hear your change right away:
 
 ```sh
 ~/.local/bin/yubikey-touch-notify --test
@@ -120,6 +123,24 @@ To alert on FIDO2 too, accepting those false alerts:
 TYPES="OpenPGP FIDO2"
 ```
 
+### 1Password CLI alerts
+
+With the 1Password app integration turned on, `op` waits for Touch ID before it returns a secret. That prompt is easy to miss when a script or an agent runs `op` in the background. To get the same alert for it, add this to your config:
+
+```sh
+OP_CLI=true
+```
+
+Then restart the service, because this setting is read only at startup:
+
+```sh
+launchctl kickstart -k gui/$(id -u)/io.github.armin-x86.yubikey-touch-notification
+```
+
+It uses the same `SOUND`, `VOICE`, `TEXT`, `SILENT_SECONDS`, `COOLDOWN` and `MAX_ALERTS` as YubiKey alerts. The alert stops when you approve or cancel the prompt.
+
+The notifier watches the macOS log for `op` connecting to the 1Password app and for the app opening an authentication prompt within 5 seconds. Unlocking the app yourself does not alert. Neither do `op` calls that are already authorized. It reads only log messages, never your secrets.
+
 ## Manage the service
 
 ```sh
@@ -145,7 +166,7 @@ To update, run the install command again. Your config is kept.
 
 ### Restart after changing the script
 
-Config edits need no restart. If you edit `~/.local/bin/yubikey-touch-notify` itself, restart the service so the running copy picks it up:
+Config edits need no restart, except for `OP_CLI`. If you edit `~/.local/bin/yubikey-touch-notify` itself, restart the service so the running copy picks it up:
 
 ```sh
 launchctl kickstart -k gui/$(id -u)/io.github.armin-x86.yubikey-touch-notification
@@ -197,6 +218,9 @@ Your config is kept. To remove it too, run `./uninstall.sh --purge` from a clone
 
 **No alert when the key blinks.**
 FIDO2 requests (browser prompts, `ed25519-sk` SSH keys) are ignored unless `TYPES` includes `FIDO2`. See [FIDO2 alerts](#fido2-alerts). The first alert comes after 5 seconds of blinking. If you touch the key sooner, silence is expected. Set `SILENT_SECONDS=0` to alert at once. Otherwise check the log with `tail ~/Library/Logs/yubikey-touch-notification.log`. If nothing shows up when the key blinks, check the service status (see above).
+
+**No alert when `op` waits for Touch ID.**
+Check that your config has `OP_CLI=true` and restart the service. The log then shows `watching 1Password CLI prompts` at startup and `op waits for Touch ID` for each prompt. If the second line never appears, a 1Password or macOS update may have changed the log messages.
 
 **The key never asks for a touch.**
 Your OpenPGP touch policy may be off. Check it with `ykman openpgp info`. To require a touch for SSH authentication, run `ykman openpgp keys set-touch aut on`.
