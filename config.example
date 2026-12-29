@@ -29,6 +29,9 @@ SILENT_SECONDS=5
 TYPES="OpenPGP"
 
 # Set to true to also alert when the 1Password CLI (op) waits for Touch ID.
-# It uses the same sound, voice, text and timing as the settings above.
+# It uses the same sound, voice, text, COOLDOWN and MAX_ALERTS as above.
 # Restart the service after changing this one. See the README.
 OP_CLI=false
+
+# Seconds the op prompt must stay open before the first alert.
+OP_SILENT_SECONDS=2

@@ -28,6 +28,7 @@ load_config() {
   SILENT_SECONDS=5
   TYPES="OpenPGP"
   OP_CLI=false
+  OP_SILENT_SECONDS=2
   # shellcheck source=/dev/null
   [[ -r "$CONFIG" ]] && source "$CONFIG"
 }
@@ -76,7 +77,7 @@ op_log_stream() {
 
 alert_until_killed() {
   local count
-  sleep "$SILENT_SECONDS"
+  sleep "$OP_SILENT_SECONDS"
   for (( count = 0; count < MAX_ALERTS; count++ )); do
     alert_in_background
     sleep "$COOLDOWN"
